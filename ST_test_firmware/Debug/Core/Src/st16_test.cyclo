@@ -7,4 +7,5 @@
 ../Core/Src/st16_test.c:299:6:st16_test_init	5
 ../Core/Src/st16_test.c:336:6:st16_test_rx	4
 ../Core/Src/st16_test.c:349:6:st16_test_run	4
-../Core/Src/st16_test.c:492:6:vTaskST16Test	3
+../Core/Src/st16_test.c:499:6:vTaskST16Test	3
+../Core/Src/st16_test.c:525:6:vTaskST16Rx	2

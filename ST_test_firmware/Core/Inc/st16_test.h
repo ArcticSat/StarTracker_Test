@@ -50,4 +50,12 @@ bool st16_test_run(bool run_optional_commands);
  */
 void vTaskST16Test(void *pvParameters);
 
+/*
+ * FreeRTOS RX task: polls the RS485 UART (USART1) and feeds every
+ * received byte into the ST-16 SLIP decoder (st16_test_rx).
+ *
+ * Create with 192 words of stack at tskIDLE_PRIORITY+1 (see main.c).
+ */
+void vTaskST16Rx(void *pvParameters);
+
 #endif /* DRIVERS_ST16_TEST_H */

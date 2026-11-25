@@ -60,12 +60,15 @@
 #define configTICK_RATE_HZ                       ((TickType_t)1000)
 #define configMAX_PRIORITIES                     ( 7 )
 #define configMINIMAL_STACK_SIZE                 ((uint16_t)128)
-#define configTOTAL_HEAP_SIZE                    ((size_t)3072)
+/* ST16Test 2048+TCB + ST16Rx 768+TCB + defaultTask 512+TCB + reply
+ * queue 2*518+hdr + tx mutex + malloc headers ~= 4.9 KB peak demand. */
+#define configTOTAL_HEAP_SIZE                    ((size_t)5120)
 #define configMAX_TASK_NAME_LEN                  ( 16 )
 #define configUSE_16_BIT_TICKS                   0
 #define configUSE_MUTEXES                        1
 #define configQUEUE_REGISTRY_SIZE                8
 #define configUSE_PORT_OPTIMISED_TASK_SELECTION  1
+
 
 /* Co-routine definitions. */
 #define configUSE_CO_ROUTINES                    0
@@ -125,6 +128,10 @@ standard names. */
 
 /* USER CODE BEGIN Defines */
 /* Section where parameter definitions can be added (for instance, to override default ones in FreeRTOS.h) */
+#define configCHECK_FOR_STACK_OVERFLOW           2
+#define configUSE_MALLOC_FAILED_HOOK             1
+/* Needed for the uxTaskGetStackHighWaterMark() sanity print in st16_test.c */
+#define INCLUDE_uxTaskGetStackHighWaterMark      1
 /* USER CODE END Defines */
 
 #endif /* FREERTOS_CONFIG_H */

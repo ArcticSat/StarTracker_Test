@@ -135,16 +135,16 @@ static void prvReplyCallback(const nsp_message_t *msg)
     }
 
     /*
-     * message buffer is only valid during the callback, so copy it
+     * xQueueSend copies the full 518-byte message into the queue
+     * synchronously before it returns, so the decoder's "message is only
+     * valid during the callback" contract is honoured without spending
+     * another 518 bytes of RX-task stack on a copy.
      *
-     * This callback is expected to be called from task context because
-     * st_process_rx_bytes() should be called from the UART RX task
-     *
-     * If calling st_process_rx_bytes() from ISR context, use
-     * xQueueSendFromISR() instead
+     * This callback runs in task context because the decoder is driven
+     * by vTaskST16Rx. If st_process_rx_bytes() is ever called from ISR
+     * context, use xQueueSendFromISR() instead.
      */
-    nsp_message_t copy = *msg;
-    (void)xQueueSend(s_reply_queue, &copy, 0);
+    (void)xQueueSend(s_reply_queue, msg, 0);
 }
 
 static void prvRs485Send(const uint8_t *buf, size_t len)
@@ -486,6 +486,13 @@ bool st16_test_run(bool run_optional_commands)
     printf("[ST16] Overall test result: %s\n", pass ? "PASS" : "FAIL");
     printf("========================================\n\n");
 
+    /*
+     * Words of stack never touched by this (ST16Test) task — sanity
+     * check on the 512-word sizing chosen in main.c.
+     */
+    printf("[ST16] ST16Test stack headroom: %u words\n",
+           (unsigned)uxTaskGetStackHighWaterMark(NULL));
+
     return pass;
 }
 
@@ -513,4 +520,29 @@ void vTaskST16Test(void *pvParameters)
     }
 
     vTaskDelete(NULL);
+}
+
+void vTaskST16Rx(void *pvParameters)
+{
+    (void)pvParameters;
+
+    /*
+     * Poll the RS485 UART (USART1) and feed every received byte into
+     * the ST-16 SLIP decoder. While bytes are arriving this loop drains
+     * back-to-back without yielding so the 1-byte UART data register
+     * cannot overrun; hal_uart_receive()'s 10 ms timeout only expires
+     * once the line goes idle, and only then do we yield.
+     */
+    uint8_t buf[64];
+
+    for (;;) {
+        int n = hal_uart_receive(buf, (uint16_t)sizeof(buf), 10);
+
+        if (n > 0) {
+            st16_test_rx(buf, (size_t)n);
+        } else {
+            /* Line idle — let other tasks run */
+            vTaskDelay(1);
+        }
+    }
 }

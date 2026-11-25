@@ -31,36 +31,33 @@ firmware-commit: a1b2c3d
 - Management scheme: heap_4
 
 ## 3. Pin map (relevant buses only)
-| Pin | AF  | Function | Net     | External        | Notes              |
-| --- | --- | -------- | ------- | --------------- | ------------------ |
-| PA3 | AF4 | I2C1_SCL | SCL_3V3 | BME280, LSM6DSO | 2.2k ext PU to 3V3 |
-| PB9 | AF4 | I2C1_SDA | SDA_3V3 | "               | "                  |
+| Pin  | AF   | Function  | Net       | External   | Notes |
+| ---- | ---- | --------- | --------- | ---------- | ----- |
+| PA2  | AFPP | USART2_TX | VCP_TX    | USB-C port | N/A   |
+| PA3  | OPP  | RS485_DE  | RS485_DE  | Pmod_DE    | "     |
+| PA4  | OPP  | RS485_nRE | RS485_nRE | Pmod_RE    | "     |
+| PA9  | AFPP | USART1_TX | USART1_TX | Pmod_RX    | "     |
+| PA10 | AFPP | USART1_RX | USART1_RX | Pmod_TX    | "     |
+| PA13 | N/A  | SWDIO     | SWDIO     | USB-C      | "     |
+| PA14 | N/A  | SWCLK     | SWCLK     | "          | "     |
+| PA15 | AFPP | USART2_RX | VCP_RX    | "          | "     |
 
 ## 4. Peripherals in use
-- I2C1: 400 kHz FM+, 7-bit addr, POLLING (no DMA, no IRQ), HAL timeout 100 ms
-- SPI1: master, mode 0, 12.5 MHz, DMA1 streams 3/4 via DMAMUX1 req 37
-- USART3: 115200 8N1, IT-driven RX ring buffer
+- USART1: 115200 8N1
+- USART2: 115200 8N1
 
 ## 5. Interrupts
-| IRQ | Preempt | Handler does | FreeRTOS API from ISR? |
-|-----|---------|--------------|------------------------|
-| SPI1 | 6 | clears flag, gives semaphore | yes (FromISR) |
-NVIC grouping: 4 bits preempt, 0 sub
+
+N/A
 
 ## 6. External devices
-- BME280 @ 0x76 (7-bit), needs 2 ms after POR, chip ID 0x60
-- LSM6DSO @ 0x6A, INT1 → PD11 (unused in firmware)
+- Pmod-RS485
 
 ## 7. NOT present / NOT enabled
-- No DMA or interrupts on I2C1
-- No external SDRAM, no QSPI XIP
-- No cache maintenance needed for I2C path (polling, buffers in D2)
-- RTC, USB, Ethernet unused
+- 
 
 ## 8. Project lore / known traps
-- Rev B silkscreen mislabels PA9/PA10; rev C is correct
-- Sensor browns out if USB-powered with <500 mA source
-- HAL_I2C_Init must run after GPIO AF config or first txn NACKs
+- 
 
 ## 9. Instrumentation & constraints
 - Have: 100 MHz 2-ch scope, Logic 8, RTT. No bus analyzer.
