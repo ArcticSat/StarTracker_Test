@@ -22,8 +22,10 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <string.h>
 #include "rs485_hal.h"
 #include "st16_test.h"
+#include "rs485_loopback.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -33,6 +35,10 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+/* Task stack depths in words (x4 for bytes). ST16Test carries its own
+ * explicit stack so configMINIMAL_STACK_SIZE (idle task) can stay at 128. */
+#define ST16_TEST_STACK_WORDS  512U   /* 2 KB */
+#define ST16_RX_STACK_WORDS    192U   /* 768 B */
 
 /* USER CODE END PD */
 
@@ -103,9 +109,32 @@ int main(void)
   /* USER CODE BEGIN 2 */
   BaseType_t status;
 
-  status = xTaskCreate(vTaskST16Test,"ST16Test",
-		  configMINIMAL_STACK_SIZE,NULL,
-		  tskIDLE_PRIORITY+1, NULL);
+#if RS485_LOOPBACK_TEST
+  /* Loopback self-test only; the ST-16 tasks are not started. */
+  status = xTaskCreate(vTaskRs485Loopback, "RS485LB",
+		  RS485_LOOPBACK_STACK_WORDS, NULL,
+		  tskIDLE_PRIORITY + 1, NULL);
+  if (status != pdPASS)
+  {
+    Error_Handler();
+  }
+#else
+  status = xTaskCreate(vTaskST16Test, "ST16Test",
+		  ST16_TEST_STACK_WORDS, NULL,
+		  tskIDLE_PRIORITY + 1, NULL);
+  if (status != pdPASS)
+  {
+    Error_Handler();
+  }
+
+  status = xTaskCreate(vTaskST16Rx, "ST16Rx",
+		  ST16_RX_STACK_WORDS, NULL,
+		  tskIDLE_PRIORITY + 1, NULL);
+  if (status != pdPASS)
+  {
+    Error_Handler();
+  }
+#endif
   /* USER CODE END 2 */
 
   /* USER CODE BEGIN RTOS_MUTEX */
@@ -320,6 +349,35 @@ int _write(int file, char *ptr, int len) {
     }
 
     return len;
+}
+
+/* Raw blocking print for fault paths: no printf, no heap, no RTOS calls. */
+static void prvFaultPrint(const char *s)
+{
+  HAL_UART_Transmit(&huart2, (uint8_t *)s, (uint16_t)strlen(s), HAL_MAX_DELAY);
+}
+
+/* Called by FreeRTOS when configCHECK_FOR_STACK_OVERFLOW detects an overrun. */
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
+{
+  (void)xTask;
+  taskDISABLE_INTERRUPTS();
+  prvFaultPrint("\r\n!!! STACK OVERFLOW in task: ");
+  prvFaultPrint(pcTaskName != NULL ? pcTaskName : "?");
+  prvFaultPrint("\r\n");
+  for (;;)
+  {
+  }
+}
+
+/* Called by FreeRTOS when pvPortMalloc() fails (configUSE_MALLOC_FAILED_HOOK). */
+void vApplicationMallocFailedHook(void)
+{
+  taskDISABLE_INTERRUPTS();
+  prvFaultPrint("\r\n!!! MALLOC FAILED (FreeRTOS heap exhausted)\r\n");
+  for (;;)
+  {
+  }
 }
 /* USER CODE END 4 */
 

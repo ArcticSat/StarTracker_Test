@@ -1,0 +1,20 @@
+# macOS Finder metadata
+.DS_Store
+
+# CMake / VS Code build output
+ST_test_firmware/build/
+
+# CubeIDE Release build output (Debug/ is tracked on purpose)
+ST_test_firmware/Release/
+
+# Editor / tool caches and per-user state
+.cache/
+.idea/
+.claude/
+
+# VS Code: keep shared project config, ignore machine-specific files
+# (tasks.json and c_cpp_properties.json contain macOS paths/tool versions)
+**/.vscode/*
+!**/.vscode/launch.json
+!**/.vscode/settings.json
+!**/.vscode/extensions.json

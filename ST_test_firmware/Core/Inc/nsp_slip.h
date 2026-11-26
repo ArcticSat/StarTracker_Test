@@ -27,8 +27,9 @@ typedef struct {
 
 /* NSP control byte bit definitions */
 #define NSP_CTRL_PF             (1 << 7)   /* Poll/Final */
-#define NSP_CTRL_ACK            (1 << 6)   /* Acknowledge (reply) */
-#define NSP_CTRL_B              (1 << 5)   /* Copied from command to reply */
+/* Bit positions per RL-TOR-ICD-00118 v1.4, Table 11 (6.3.5). */
+#define NSP_CTRL_B              (1 << 6)   /* Copied from command to reply */
+#define NSP_CTRL_ACK            (1 << 5)   /* Acknowledge (reply) */
 #define NSP_CTRL_CMD_MASK       0x1F        /* Command code bits */
 
 /* ----- SLIP decoder state (use one instance per UART) ----- */
