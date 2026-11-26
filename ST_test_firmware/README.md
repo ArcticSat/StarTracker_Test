@@ -36,10 +36,32 @@ make info
 (From Git Bash / MSYS2 you can use the `Makefile` instead.) For serial output, use the VS Code
 Serial Monitor on the "STLink Virtual COM Port" at 115200.
 
-### Requirements
+### First-time setup
 
-- The **STM32Cube for VS Code** extension, which installs the toolchain "bundles"
-  (GCC 14.3.1, CMake, Ninja, STM32_Programmer_CLI).
+Building and flashing needs four tools: the ARM GCC compiler, **CMake**, **Ninja** and
+**STM32_Programmer_CLI**. You normally don't install them yourself: the
+**STM32Cube for VS Code** extension downloads all of them as "bundles".
+
+1. Install VS Code, then the **STM32Cube for VS Code** extension (`stmicroelectronics.stm32-vscode-extension`).
+2. Open the `ST_test_firmware` folder in VS Code. The extension reads
+   `.settings/bundles.store.json` and offers to install the pinned GCC, CMake and Ninja versions.
+   Accept.
+3. `STM32_Programmer_CLI` arrives with the extension's flash/debug support. If `make info` still
+   shows `PROGRAMMER_CLI: STM32_Programmer_CLI` (not a full path), either start one debug session
+   with **F5** so the extension installs it, or install ST's standalone
+   [STM32CubeProgrammer](https://www.st.com/en/development-tools/stm32cubeprog.html) and put its
+   `bin` folder on `PATH`.
+4. `make` itself:
+   - **macOS:** comes with the Xcode command line tools (`xcode-select --install`).
+   - **Linux:** install it from your package manager (e.g. `sudo apt install make`).
+   - **Windows:** nothing to install. `make.bat` is built into the repo.
+5. Run `make info`. Every line should show a real path, not "using PATH". Then run `make build`.
+
+You don't need CubeIDE or separately installed CMake/Ninja/GCC. If you already have them on `PATH`,
+the scripts use them only when no bundle is found.
+
+### Where the scripts look for tools
+
 - Both scripts find the bundles automatically and use the newest version of each:
   - macOS: `~/Library/Application Support/stm32cube/bundles`
   - Linux: `~/.local/share/stm32cube/bundles`
