@@ -171,6 +171,49 @@ None of this has been tried against a real ST-16 yet.
       (see 4.1). Capture a real PING command/reply in hex (MATLAB package or logic analyser) and check framing, CRC and
       the B/ACK bits against our code. A replay test in the loopback build could then keep it checked.
 
+### Driver architecture (proposed)
+
+Split the ST-16 code into four layers. Each layer only calls the one below it:
+
+```text
+4. Operations   "get attitude", "self-test", "take picture", "sync time"   what flight software asks for
+3. Session      device state (bootloader/idle/app...), addresses,           is the ST ready for this?
+                ensure_idle(), ensure_functional_on()
+2. Commands     one function per ICD command: st_ping(), st_go(), ...      bytes <-> typed C structs
+1. Link         SLIP + NSP + CRC, send, wait for reply(s) until PF=1       frames on the wire
+```
+
+- [ ] **Link layer:** move reply waiting out of `st16_test.c`. Handle timeouts, retries, NACK (ACK = 0) and
+      multi-message replies (until PF = 1) here, and return a status enum (`ST_OK`, `ST_NACK`, `ST_TIMEOUT`,
+      `ST_BAD_REPLY`) instead of `bool`.
+- [ ] **Command layer:** one function per row of ICD Table 14 that packs typed args (little-endian), waits for the
+      reply, checks command code and length, and decodes into a struct. No policy here. Today's `ST_16_driver.c`
+      only sends; it needs to wait and decode too.
+- [ ] **Session layer (missing today):** track the ICD state machine (Figure 2 / Table 12) and own the configuration
+      (supervisor/functional addresses, duplex mode, per-command timeouts). Provide guards like `st_ensure_idle()`
+      (sends INIT `0x00002000` if needed) and `st_ensure_functional_on()`.
+- [ ] **Operations layer ("functional units"):** short sequences that read like ICD section 7, e.g. `st_op_get_attitude()`
+      = ensure_idle → GO `0x0B` → poll `RESULT_LEN` → READ RESULT → decode return code/quaternion/rate/epoch.
+      Also `st_op_self_test()` (GO `0x1B`, 7.2), `st_op_sync_time()`, `st_op_take_picture(window)`. These return result
+      structs and never touch bytes. Use the MATLAB package call chain (`takeApicture` → `takePicture` →
+      `sendGoCode`...) as the reference for the sequences.
+
+Design decisions:
+
+- [ ] **One ST-16 task** owns the stack and serves a request queue (other tasks post "get attitude" and get a result
+      back). The ST-16 owns the bus while executing (6.3.1), so the command layer can stay blocking with no mutexes.
+- [ ] **ICD tables in one header** (offsets, sizes, GO bits, EDAC addresses), with the ICD version pinned in a comment.
+- [ ] **Layers 1-2 hardware-free** (UART/clock passed in as function pointers) so they can be unit-tested on a laptop with
+      captured frames, and run against a fake ST-16 in the loopback build.
+- [ ] **Errors carry context:** which command, NACK vs timeout, and the state the device was believed to be in.
+
+Suggested order (one step at a time, each tested on the loopback first):
+
+1. Status enum + reply waiting + PF handling in the link layer.
+2. Make the existing `st_*` functions wait for and decode replies; add PEEK, DIAGNOSTIC, etc. as needed.
+3. Session layer with `ensure_idle()`. This also fixes the "INIT first" and "PING functional" items above.
+4. Rewrite `st16_test_run()` as a list of operations, so the test doubles as an API demo.
+
 ### Firmware robustness
 
 - [ ] **RX by polling** (`vTaskST16Rx` + `HAL_UART_Receive`) can drop bytes on long replies. Switch to USART1 RX DMA
