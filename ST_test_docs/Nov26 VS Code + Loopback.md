@@ -129,3 +129,58 @@ Extra tests for debugging wiring are in the same file, switched off by `LB_LINK_
   (Pmod pin 2 → D0, pin 3 → D1), even though Digilent's generic Pmod UART spec names those pins from the host side.
 - A floating USART1 RX (D0) picks up crosstalk from TX and decodes "fake" partial echoes. If loopback results
   look random, check D0 first.
+
+## 6. TODO
+
+Found while checking `st16_test.c` / `ST_16_driver.c` against ICD RL-TOR-ICD-00118 v1.4.
+None of this has been tried against a real ST-16 yet.
+
+### Before the first real ST-16 run
+
+- [ ] **Send INIT `0x00002000` first.** The ST-16 powers up in bootloader state, which only accepts PING, INIT, PEEK, POKE,
+      DIAGNOSTIC and CRC (ICD Table 14). `st16_test_run()` sends READ TIME, READ EDAC and READ RESULT straight away, so
+      expect no reply or a NACK. Add an INIT `0x00002000` (bootloader → Idle, Table 12) after the supervisor PING.
+- [ ] **PING functional will fail until the functional processor is on.** It only answers in Maintenance/Application
+      state. Either drop it from the basic test, or run it after a GO that powers the functional processor on.
+- [ ] **COMBINATION GO code is wrong.** `ST16_TEST_COMBO_GO_CODE` is `0x12`, but that's the COMBINATION *command* code.
+      Byte 0 must be a GO bitfield (ICD 6.5.13). 7.1.2 uses `0x0B`.
+- [ ] **Multi-message replies aren't handled.** COMBINATION and long READ RESULTs come back as several messages, and only
+      the last one has Poll/Final = 1 (6.3.5). `prvSendAndWait()` takes just the first reply, and the reply queue holds 2.
+      Collect replies until PF = 1, and size the queue or buffer for it.
+- [ ] **Timeouts are too short for some commands.** The test uses 500 ms for every command. COMBINATION can take ~0.5 s
+      in normal mode and tens of seconds for self-test (6.5.17), so set the timeout per command.
+- [ ] **READ RESULT before any GO** reads an empty result structure and will NACK (6.6.5). Check `RESULT_LEN` in EDAC
+      (`0x4C`) first, as 7.1.1 does, or move READ RESULT after GO.
+- [ ] **Check bus / address mode against the harness.** `ST_SUPERVISOR_ADDR_DEFAULT` is `0x0A` = command and reply both on
+      RS485-0, half duplex (Table 9). If the Pmod is wired 4-wire (RS-422: TX pair to one bus, RX pair to the other), the
+      address must be `0x0C` or `0x0E` instead, and the functional address `0x0D`/`0x0F` (Table 10).
+- [ ] **Host address:** `ST16_TEST_MY_ADDR` is `0x01`. That works, but the ICD convention is `0x11` (6.3.3).
+- [ ] **Optional commands never run.** `main.c` creates ST16Test with `pvParameters = NULL`, so GO / COMBINATION are
+      always skipped. Decide whether that should be a build option.
+
+### Protocol coverage
+
+- [ ] Driver has helpers for PING, INIT, GO, READ/WRITE EDAC, READ RESULT, COMBINATION, READ/WRITE TIME and WRITE KEPS
+      only. PEEK, POKE, DIAGNOSTIC, STORE, CRC/FLASH, READ/WRITE FILE, GATHER RESULT and IMAGE need `st_send_command()`
+      with a hand-built payload.
+- [ ] **NACK handling:** a NACK echoes the command with ACK = 0 (6.3.9). The test only prints a warning; it should count as a fail.
+- [ ] **Result parsing:** decode the result structure (return code bits incl. Master Return, quaternion, rates, epoch,
+      6.6.5) instead of only hex-printing it. Multi-byte values are little-endian (6.3.8).
+- [ ] **Decode the PING reply** as an ASCII string (6.5.1). It's the easiest proof the link works.
+- [ ] **Validate against a real ST-16 capture.** The loopback can't catch a mistake shared by our encoder and decoder
+      (see 4.1). Capture a real PING command/reply in hex (MATLAB package or logic analyser) and check framing, CRC and
+      the B/ACK bits against our code. A replay test in the loopback build could then keep it checked.
+
+### Firmware robustness
+
+- [ ] **RX by polling** (`vTaskST16Rx` + `HAL_UART_Receive`) can drop bytes on long replies. Switch to USART1 RX DMA
+      (DMA1_Channel5, already configured) with idle-line detection, as `Nov25 Fix.md` suggested.
+- [ ] **RAM headroom** is ~1.1 KB of 12 KB. Bigger reply buffers (for multi-message replies) may need CCM RAM.
+- [ ] `configTOTAL_HEAP_SIZE` / `configMINIMAL_STACK_SIZE` in `FreeRTOSConfig.h` sit outside USER CODE, so **regenerating
+      from CubeMX reverts them.** Re-check after any `.ioc` change.
+- [ ] `rs485_hal.c` waits for TX to finish with a busy loop that has no timeout (`// Optional: Add a timeout counter`).
+
+### Tooling / repo
+
+- [ ] The tracked CubeIDE `Debug/` build is out of date (doesn't include the new `main.c`). Rebuild in CubeIDE or stop tracking it.
+- [ ] `make.bat` and the Linux paths in the `Makefile` haven't been tested on a real Windows/Linux machine.
