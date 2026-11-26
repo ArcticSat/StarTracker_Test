@@ -15,17 +15,38 @@ The `Makefile` is a thin wrapper around CMake. Run it from this folder.
 | `make upload` | Build, then flash over ST-Link (SWD), verify, reset |
 | `make clean` | Delete `build/` (`make clean debug` / `release` deletes one) |
 | `make monitor` | Open the Nucleo USB serial port (VCP) at 115200 with `screen` (quit: Ctrl-A, K, y) |
+| `make info` | Show which compiler, CMake, Ninja, programmer and serial port were found |
 
 Add `LOOPBACK=1` to `build`/`upload` to build the RS-422 loopback self-test instead of the
 ST-16 test (e.g. `make upload LOOPBACK=1`). Plain `make upload` goes back to the ST-16 test.
+
+### Windows
+
+Use `make.bat` from Command Prompt or PowerShell in this folder. It takes the same commands, with
+`loopback` written as a plain word:
+
+```bat
+make build
+make upload release
+make upload loopback
+make clean
+make info
+```
+
+(From Git Bash / MSYS2 you can use the `Makefile` instead.) For serial output, use the VS Code
+Serial Monitor on the "STLink Virtual COM Port" at 115200.
 
 ### Requirements
 
 - The **STM32Cube for VS Code** extension, which installs the toolchain "bundles"
   (GCC 14.3.1, CMake, Ninja, STM32_Programmer_CLI).
-- The bundle paths at the top of the `Makefile` are **macOS paths with version numbers**.
-  On Windows/Linux, or after the extension updates its bundles, edit `GCC_BIN` and
-  `PROGRAMMER_CLI` there.
+- Both scripts find the bundles automatically and use the newest version of each:
+  - macOS: `~/Library/Application Support/stm32cube/bundles`
+  - Linux: `~/.local/share/stm32cube/bundles`
+  - Windows: `%LOCALAPPDATA%\stm32cube\bundles`
+- If a tool isn't found there, they use whatever is on `PATH`. Run `make info` to check.
+  To override, set `CUBE_BUNDLES` or `PROGRAMMER_CLI` (`make upload CUBE_BUNDLES=...`, or
+  `set CUBE_BUNDLES=...` on Windows).
 
 ## Adding source files
 
