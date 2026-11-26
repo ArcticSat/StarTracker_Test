@@ -4,7 +4,8 @@
 # CMake / VS Code build output
 ST_test_firmware/build/
 
-# CubeIDE Release build output (Debug/ is tracked on purpose)
+# CubeIDE build output
+ST_test_firmware/Debug/
 ST_test_firmware/Release/
 
 # Editor / tool caches and per-user state

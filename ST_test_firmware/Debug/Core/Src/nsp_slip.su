@@ -1,5 +1,0 @@
-../Core/Src/nsp_slip.c:19:10:nsp_crc16	32	static
-../Core/Src/nsp_slip.c:38:6:nsp_slip_decoder_init	16	static
-../Core/Src/nsp_slip.c:53:13:nsp_slip_decode_byte	32	static
-../Core/Src/nsp_slip.c:97:6:nsp_slip_process_bytes	32	static
-../Core/Src/nsp_slip.c:118:6:nsp_slip_send	32	static
