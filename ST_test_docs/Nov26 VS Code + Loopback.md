@@ -32,15 +32,93 @@ Wiring: Pmod screw terminal **Y→A, Z→B**, ST-16 disconnected (same as Digile
 The ST-16 path (`rs485_tx_enable()`) turns the receiver off while it transmits, which is correct for half-duplex RS-485
 but means it can never see its own echo. So the loopback test holds DE=1 and ~RE=0 itself.
 
-Default run: **NSP/SLIP framing test**, using the project's own `nsp_slip_send()` encoder and decoder:
-- Three frames (empty/PING-like, a payload full of SLIP escape bytes, 200 B mixed), host `0x11` → supervisor `0x0A`.
-- Prints the TX SLIP frame and the RX echo in hex (`[C0]`/`[DB]` mark FEND/FESC), the decoded fields and the CRC-16.
-- `decoded OK, bad-CRC rejected` = **pass**. After a clean decode the test flips one bit on purpose and checks the decoder rejects it.
+### 4.1 NSP/SLIP framing test (what runs by default)
 
-Extra link-level tests (DC path check, 256-byte echo, 64 B DMA burst, DE/~RE checks, interactive echo) are in the
-same file, switched off by `LB_LINK_TESTS 0`. Set it to 1 to bring them back when debugging wiring.
+Sends real NSP messages out over RS-422 and back, using the **project's own** `nsp_slip_send()` encoder and
+`nsp_slip_process_bytes()` decoder (`nsp_slip.c`), so it exercises the same code the ST-16 test uses.
+Code: `prvTestNsp()` / `prvNspCase()` in `rs485_loopback.c`.
 
-Notes:
+Message format, per ICD RL-TOR-ICD-00118 v1.4:
+
+| Field | Bytes | ICD |
+| --- | --- | --- |
+| FEND `0xC0` | 1 | 6.2.1, start of frame |
+| Destination | 1 | 6.3.3 (test uses `0x0A`, the supervisor on RS485-0 half duplex, Table 9) |
+| Source | 1 | 6.3.3 (test uses `0x11`, the flight-computer convention) |
+| Control | 1 | 6.3.5: bit 7 Poll/Final, bit 6 B, bit 5 ACK, bits 4-0 command |
+| Data | 0-512 | 6.3.6 |
+| CRC-16 | 2 | 6.3.7, CCITT poly `0x8408` (LSB-first form), init `0xFFFF`, over dest..data; sent **LSB first** (6.3.8) |
+| FEND `0xC0` | 1 | end of frame |
+
+Inside the frame, SLIP escapes `C0` → `DB DC` and `DB` → `DB DD` (6.2.1).
+
+Example: the PING-like frame (no data, Poll set) is 7 bytes on the wire:
+`C0 0A 11 80 08 42 C0`, which is dest `0A`, src `11`, control `80`, CRC `0x4208` sent as `08 42`.
+
+**The three frames:**
+
+| Case | Control | Data | What it checks |
+| --- | --- | --- | --- |
+| `empty (PING-like)` | `0x80` (Poll, cmd 0x00 PING) | none | minimum 5-byte message, CRC on header only |
+| `SLIP escape bytes` | `0x82` (Poll, cmd 0x02) | 12 B: `C0 DB DC DD DB C0 C0 DB 00 FF DB DC` | every escape case, alone and back-to-back, plus `DC`/`DD` that must **not** be escaped |
+| `200 B mixed payload` | `0x81` (Poll, cmd 0x01) | 200 B pattern `i*73+5` | a long frame with every kind of byte, at full baud |
+
+The command codes are just labels here. Nothing interprets them, because there is no ST-16 on the bus.
+
+**For each frame the test:**
+
+1. Starts USART1 receive by DMA, then sends the frame with `nsp_slip_send()`. Because the loop echoes it,
+   the DMA captures the whole frame as it goes out. It stops when the line has been quiet for 3 ms.
+2. Prints the **TX SLIP frame** and the **RX echo** as hex dumps, 16 bytes per line.
+   FEND/FESC bytes are bracketed (`[C0]`, `[DB]`) so the framing and escapes stand out.
+3. Feeds the echo to the decoder and checks that **exactly one** message comes out with the same
+   dest, src, control, length and data. It prints the decoded fields (PF/B/ACK/cmd split out by ICD bit position)
+   and the **CRC-16**, both as a value and in on-wire byte order.
+4. **Corrupts the echo on purpose:** it flips one bit in a byte near the middle of the frame, skipping
+   `C0`/`DB` and escaped bytes so the framing stays intact, then decodes again. The decoder must reject it
+   (no message out), which proves the CRC check is working.
+
+Output format (one block per frame):
+
+```text
+[LB]   TX SLIP frame (7 B):
+[LB]     0000:[C0] 0A  11  80  08  42 [C0]
+[LB]   RX echo       (7 B):
+[LB]     0000:[C0] 0A  11  80  08  42 [C0]
+[LB]   Decoded NSP: dest=0x0A src=0x11 ctrl=0x80 (PF=1 B=0 ACK=0 cmd=0x00) data_len=0
+[LB]   CRC-16 = 0x4208 (on wire LSB first: 08 42) -> match
+[LB]   empty (PING-like)        0 B data,   7 B on wire: decoded OK, bad-CRC rejected
+...
+[LB] Test 3 NSP/SLIP framing -> PASS
+```
+
+**Reading the result line:**
+
+| Result | Meaning |
+| --- | --- |
+| `decoded OK, bad-CRC rejected` | **Pass.** The frame survived the wire and decoded, and the corrupted copy was rejected. |
+| `BAD CRC ACCEPTED` | The decoder accepted a corrupted frame, so its CRC check is broken. |
+| `DECODE FAIL` | Bytes came back but didn't decode to the same message. Compare the TX and RX hex dumps. |
+| `nothing came back` | No echo at all. This is a wiring problem; turn on the link tests (4.2). |
+
+**What this does *not* prove:** the encoder and decoder come from the same `nsp_slip.c`, so a mistake made the
+same way on both sides (for example a wrong bit position, or the wrong CRC byte order) would still pass. The values above
+were checked against the ICD by hand (that's how the B/ACK swap in section 3 was found). The real test of
+interoperability is a PING to the ST-16.
+
+### 4.2 Link-level tests (off by default)
+
+Extra tests for debugging wiring are in the same file, switched off by `LB_LINK_TESTS 0`. Set it to 1 to bring them back:
+
+- **DC path:** drives TX as a plain GPIO with RX pulled down, to tell "receiver not driving RX" apart from "driver/loop broken".
+- **256-byte echo:** every value 0x00-0xFF, sent and read back one at a time.
+- **64 B burst:** back-to-back at full baud, received by DMA.
+- **DE / ~RE checks:** the echo should stop when either is turned off.
+- **Interactive echo:** type a line in the serial terminal and it comes back over RS-422.
+
+### 4.3 Implementation notes
+
+- Code is compiled only in the loopback build. The whole of `rs485_loopback.c` is inside `#if RS485_LOOPBACK_TEST`.
 - USART2 (VCP) receive is interrupt-driven in this build only (`USART2_IRQHandler` is in `rs485_loopback.c`).
 - RAM is tight (12 KB). The loopback build puts CPU-only buffers in the unused 4 KB **CCM RAM** (`.ccmram`).
   CCM isn't zeroed at startup and DMA can't reach it, so only buffers that are written before they're read belong there.

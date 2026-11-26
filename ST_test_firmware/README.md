@@ -6,6 +6,8 @@ Both use the same source files.
 
 ## Command-line build (Makefile)
 
+> NOTE: I vibe-coded this using Claude, so cross-platform compatibility might not be perfect
+
 The `Makefile` is a thin wrapper around CMake. Run it from this folder.
 
 | Command | What it does |
